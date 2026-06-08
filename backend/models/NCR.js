@@ -50,25 +50,68 @@ ncrSchema.pre('save', function (next) {
   }
 
   if (!this.isNew && isHighSeverity) {
-    const orig = this.$assert_populated ? null : this.toObject();
     if (this.isModified('status') && this.status === '已关闭') {
       if (this.approvalStatus !== '已批准') {
         return next(new Error('严重/致命级别NCR须经质量经理审批通过后才能关闭'));
       }
     }
+
     if (this.isModified('approvalStatus')) {
       const prevApproval = this._previousApprovalStatus;
-      if (this.approvalStatus === '已驳回') {
-        this.status = '待处理';
-      }
+
       if (this.approvalStatus === '待审批') {
         if (!prevApproval || (prevApproval !== '待提交' && prevApproval !== '已驳回')) {
-          // 如果是非法状态跳转，恢复到原状态
+          return next(new Error(`严重/致命级别NCR审批状态非法跳转：不能从「${prevApproval || '空'}」直接改为「待审批」，须通过提交处理方案专用接口`));
+        }
+        if (!this.submittedBy || !this.submittedAt) {
+          return next(new Error('严重/致命级别NCR进入待审批状态必须包含提交人(submittedBy)和提交时间(submittedAt)，须通过提交处理方案专用接口'));
+        }
+        const lastHistory = this.approvalHistory && this.approvalHistory[this.approvalHistory.length - 1];
+        if (!lastHistory || lastHistory.action !== '提交审批') {
+          return next(new Error('严重/致命级别NCR进入待审批状态必须有「提交审批」的审批历史记录，须通过提交处理方案专用接口'));
+        }
+        if (!this.disposition || this.disposition === '待处理') {
+          return next(new Error('严重/致命级别NCR进入待审批状态必须先确定处理方案'));
+        }
+        if (!this.rootCause || !String(this.rootCause).trim()) {
+          return next(new Error('严重/致命级别NCR进入待审批状态必须填写原因分析'));
+        }
+      }
+
+      if (this.approvalStatus === '已批准') {
+        if (prevApproval !== '待审批') {
+          return next(new Error(`严重/致命级别NCR审批状态非法跳转：不能从「${prevApproval || '空'}」直接改为「已批准」，须通过审批专用接口`));
+        }
+        if (!this.approvedBy || !this.approvedAt) {
+          return next(new Error('严重/致命级别NCR进入已批准状态必须包含审批人(approvedBy)和审批时间(approvedAt)'));
+        }
+      }
+
+      if (this.approvalStatus === '已驳回') {
+        if (prevApproval !== '待审批') {
+          return next(new Error(`严重/致命级别NCR审批状态非法跳转：不能从「${prevApproval || '空'}」直接改为「已驳回」，须通过驳回专用接口`));
+        }
+        if (!this.rejectedBy || !this.rejectedAt || !this.rejectReason) {
+          return next(new Error('严重/致命级别NCR进入已驳回状态必须包含驳回人(rejectedBy)、驳回时间(rejectedAt)和驳回原因(rejectReason)'));
+        }
+        this.status = '待处理';
+      }
+
+      if (this.approvalStatus === '待提交' && prevApproval && prevApproval !== '已驳回') {
+        if (prevApproval !== '待提交') {
+          return next(new Error(`严重/致命级别NCR审批状态非法跳转：不能从「${prevApproval}」回退到「待提交」`));
         }
       }
     }
+
     if (this.isModified('status') && this.status === '已关闭') {
       this.closedAt = this.closedAt || new Date();
+    }
+
+    if (this.isModified('status') && !this.isModified('approvalStatus')) {
+      if (this.status === '处理中' && this.approvalStatus !== '待审批' && this.approvalStatus !== '已批准') {
+        return next(new Error('严重/致命级别NCR状态非法变更：「处理中」仅能在审批流程中通过专用接口设置'));
+      }
     }
   }
 

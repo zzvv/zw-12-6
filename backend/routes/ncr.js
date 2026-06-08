@@ -52,37 +52,57 @@ router.put('/:id', async (req, res) => {
     if (!doc) return res.status(404).json({ success: false, message: '记录不存在' });
 
     const isHighSeverity = doc.severity === '严重' || doc.severity === '致命';
-    const { status, approvalStatus, closedAt, approvedBy, approvedAt, rejectedBy, rejectedAt, rejectReason, ...safeFields } = req.body;
 
-    if (isHighSeverity) {
-      if (status === '已关闭') {
-        if (doc.approvalStatus !== '已批准') {
-          return res.status(400).json({ success: false, message: '严重/致命级别NCR须经质量经理审批通过后才能关闭，请使用专用关闭接口' });
-        }
-      }
-      if (approvalStatus === '已批准') {
-        return res.status(400).json({ success: false, message: '请使用专用审批接口进行审批操作，禁止直接修改审批状态' });
-      }
-      if (approvalStatus === '待审批' && doc.approvalStatus !== '待提交' && doc.approvalStatus !== '已驳回') {
-        return res.status(400).json({ success: false, message: '请使用专用提交审批接口，禁止直接修改审批状态' });
-      }
-      if (approvalStatus === '已驳回') {
-        return res.status(400).json({ success: false, message: '请使用专用驳回接口，禁止直接修改审批状态' });
-      }
-    }
+    const {
+      status, approvalStatus, closedAt,
+      approvedBy, approvedAt, rejectedBy, rejectedAt, rejectReason,
+      submittedBy, submittedAt, approvalHistory,
+      disposition, dispositionReason, rootCause, responsibleDept,
+      ...safeFields
+    } = req.body;
 
     Object.assign(doc, safeFields);
-    if (status && status !== doc.status) {
-      if (status === '已关闭' && isHighSeverity && doc.approvalStatus !== '已批准') {
-        return res.status(400).json({ success: false, message: '严重/致命级别NCR须经质量经理审批通过后才能关闭' });
+
+    if (!isHighSeverity) {
+      if (status && status !== doc.status) {
+        doc.status = status;
+        if (status === '已关闭') doc.closedAt = new Date();
       }
-      doc.status = status;
+      if (approvalStatus && approvalStatus !== doc.approvalStatus) {
+        doc.approvalStatus = approvalStatus;
+      }
+      if (disposition !== undefined) doc.disposition = disposition;
+      if (dispositionReason !== undefined) doc.dispositionReason = dispositionReason;
+      if (rootCause !== undefined) doc.rootCause = rootCause;
+      if (responsibleDept !== undefined) doc.responsibleDept = responsibleDept;
+    } else {
       if (status === '已关闭') {
-        doc.closedAt = new Date();
+        return res.status(400).json({ success: false, message: '严重/致命级别NCR须经质量经理审批通过后才能关闭，请使用专用关闭接口' });
       }
-    }
-    if (approvalStatus && approvalStatus !== doc.approvalStatus) {
-      doc.approvalStatus = approvalStatus;
+      if (approvalStatus !== undefined && approvalStatus !== doc.approvalStatus) {
+        return res.status(400).json({
+          success: false,
+          message: '严重/致命级别NCR禁止通过普通更新修改审批状态，请使用专用接口：提交处理方案用 /submit-approval，质量经理审批用 /approve 或 /reject'
+        });
+      }
+      if (status !== undefined && status !== doc.status && status !== '待处理') {
+        return res.status(400).json({
+          success: false,
+          message: '严重/致命级别NCR禁止通过普通更新修改状态，状态变更须通过审批流程专用接口'
+        });
+      }
+      if (submittedBy !== undefined || submittedAt !== undefined || approvalHistory !== undefined
+          || approvedBy !== undefined || approvedAt !== undefined
+          || rejectedBy !== undefined || rejectedAt !== undefined || rejectReason !== undefined) {
+        return res.status(400).json({
+          success: false,
+          message: '严重/致命级别NCR的审批相关字段禁止通过普通更新修改，请使用专用接口'
+        });
+      }
+      if (disposition !== undefined) doc.disposition = disposition;
+      if (dispositionReason !== undefined) doc.dispositionReason = dispositionReason;
+      if (rootCause !== undefined) doc.rootCause = rootCause;
+      if (responsibleDept !== undefined) doc.responsibleDept = responsibleDept;
     }
 
     await doc.save();

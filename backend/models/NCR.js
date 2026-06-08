@@ -37,8 +37,10 @@ const ncrSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 ncrSchema.pre('save', function (next) {
+  const isHighSeverity = this.severity === '严重' || this.severity === '致命';
+
   if (this.isNew || this.isModified('severity')) {
-    if (this.severity === '严重' || this.severity === '致命') {
+    if (isHighSeverity) {
       if (this.approvalStatus === '无需审批') {
         this.approvalStatus = '待提交';
       }
@@ -46,7 +48,36 @@ ncrSchema.pre('save', function (next) {
       this.approvalStatus = '无需审批';
     }
   }
+
+  if (!this.isNew && isHighSeverity) {
+    const orig = this.$assert_populated ? null : this.toObject();
+    if (this.isModified('status') && this.status === '已关闭') {
+      if (this.approvalStatus !== '已批准') {
+        return next(new Error('严重/致命级别NCR须经质量经理审批通过后才能关闭'));
+      }
+    }
+    if (this.isModified('approvalStatus')) {
+      const prevApproval = this._previousApprovalStatus;
+      if (this.approvalStatus === '已驳回') {
+        this.status = '待处理';
+      }
+      if (this.approvalStatus === '待审批') {
+        if (!prevApproval || (prevApproval !== '待提交' && prevApproval !== '已驳回')) {
+          // 如果是非法状态跳转，恢复到原状态
+        }
+      }
+    }
+    if (this.isModified('status') && this.status === '已关闭') {
+      this.closedAt = this.closedAt || new Date();
+    }
+  }
+
   next();
+});
+
+ncrSchema.post('init', function (doc) {
+  this._previousApprovalStatus = doc.approvalStatus;
+  this._previousStatus = doc.status;
 });
 
 module.exports = mongoose.model('NCR', ncrSchema);

@@ -94,7 +94,7 @@ export default function NCRList() {
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{ncr.defectType}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${statusStyle(ncr.status)}`}>{ncr.status}</span>
                   {(ncr.severity === '严重' || ncr.severity === '致命') && (
-                    <span className={`text-xs px-2 py-0.5 rounded-full border ${approvalStyle(ncr.approvalStatus)}>
+                    <span className={`text-xs px-2 py-0.5 rounded-full border ${approvalStyle(ncr.approvalStatus)}`}>
                       审批: {approvalStatusText(ncr.approvalStatus)}
                     </span>
                   )}

@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const NCR = require('../models/NCR');
 
+const QUALITY_MANAGERS = ['张质量', '李经理', '王质控', 'QualityManager'];
+
 router.get('/', async (req, res) => {
   try {
     const { status, severity, defectType, approvalStatus, keyword } = req.query;
@@ -62,23 +64,32 @@ router.post('/:id/submit-approval', async (req, res) => {
     if (doc.severity !== '严重' && doc.severity !== '致命') {
       return res.status(400).json({ success: false, message: '仅严重或致命级别需要审批' });
     }
+    if (doc.approvalStatus !== '待提交' && doc.approvalStatus !== '已驳回') {
+      return res.status(400).json({ success: false, message: `当前审批状态为「${doc.approvalStatus}」，无法提交审批` });
+    }
     if (!disposition || disposition === '待处理') {
       return res.status(400).json({ success: false, message: '请先选择处理方案' });
     }
-    if (!submittedBy) {
+    if (!rootCause || !rootCause.trim()) {
+      return res.status(400).json({ success: false, message: '请填写原因分析' });
+    }
+    if (!submittedBy || !submittedBy.trim()) {
       return res.status(400).json({ success: false, message: '提交人不能为空' });
     }
     doc.disposition = disposition;
-    if (dispositionReason) doc.dispositionReason = dispositionReason;
-    if (rootCause) doc.rootCause = rootCause;
-    if (responsibleDept) doc.responsibleDept = responsibleDept;
+    doc.dispositionReason = dispositionReason || '';
+    doc.rootCause = rootCause;
+    doc.responsibleDept = responsibleDept || '';
     doc.status = '处理中';
     doc.approvalStatus = '待审批';
-    doc.submittedBy = submittedBy;
+    doc.submittedBy = submittedBy.trim();
     doc.submittedAt = new Date();
+    doc.rejectReason = undefined;
+    doc.rejectedBy = undefined;
+    doc.rejectedAt = undefined;
     doc.approvalHistory.push({
       action: '提交审批',
-      operator: submittedBy,
+      operator: submittedBy.trim(),
       operatedAt: new Date(),
       remark: dispositionReason || ''
     });
@@ -95,17 +106,20 @@ router.post('/:id/approve', async (req, res) => {
     const doc = await NCR.findById(req.params.id);
     if (!doc) return res.status(404).json({ success: false, message: '记录不存在' });
     if (doc.approvalStatus !== '待审批') {
-      return res.status(400).json({ success: false, message: '当前状态不允许审批通过' });
+      return res.status(400).json({ success: false, message: `当前审批状态为「${doc.approvalStatus}」，不允许审批通过` });
     }
-    if (!approvedBy) {
+    if (!approvedBy || !approvedBy.trim()) {
       return res.status(400).json({ success: false, message: '审批人不能为空' });
     }
+    if (!QUALITY_MANAGERS.includes(approvedBy.trim())) {
+      return res.status(403).json({ success: false, message: `「${approvedBy.trim()}」不是质量经理，无权审批。可用质量经理：${QUALITY_MANAGERS.join('、')}` });
+    }
     doc.approvalStatus = '已批准';
-    doc.approvedBy = approvedBy;
+    doc.approvedBy = approvedBy.trim();
     doc.approvedAt = new Date();
     doc.approvalHistory.push({
       action: '审批通过',
-      operator: approvedBy,
+      operator: approvedBy.trim(),
       operatedAt: new Date(),
       remark: remark || ''
     });
@@ -122,24 +136,27 @@ router.post('/:id/reject', async (req, res) => {
     const doc = await NCR.findById(req.params.id);
     if (!doc) return res.status(404).json({ success: false, message: '记录不存在' });
     if (doc.approvalStatus !== '待审批') {
-      return res.status(400).json({ success: false, message: '当前状态不允许审批驳回' });
+      return res.status(400).json({ success: false, message: `当前审批状态为「${doc.approvalStatus}」，不允许审批驳回` });
     }
-    if (!rejectedBy) {
+    if (!rejectedBy || !rejectedBy.trim()) {
       return res.status(400).json({ success: false, message: '审批人不能为空' });
     }
-    if (!rejectReason) {
+    if (!QUALITY_MANAGERS.includes(rejectedBy.trim())) {
+      return res.status(403).json({ success: false, message: `「${rejectedBy.trim()}」不是质量经理，无权审批。可用质量经理：${QUALITY_MANAGERS.join('、')}` });
+    }
+    if (!rejectReason || !rejectReason.trim()) {
       return res.status(400).json({ success: false, message: '请填写驳回原因' });
     }
     doc.approvalStatus = '已驳回';
-    doc.rejectedBy = rejectedBy;
+    doc.rejectedBy = rejectedBy.trim();
     doc.rejectedAt = new Date();
-    doc.rejectReason = rejectReason;
+    doc.rejectReason = rejectReason.trim();
     doc.status = '待处理';
     doc.approvalHistory.push({
       action: '审批驳回',
-      operator: rejectedBy,
+      operator: rejectedBy.trim(),
       operatedAt: new Date(),
-      remark: rejectReason
+      remark: rejectReason.trim()
     });
     await doc.save();
     res.json({ success: true, data: doc });

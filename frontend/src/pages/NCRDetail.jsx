@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, CheckCircle, XCircle, Send, X, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, CheckCircle, XCircle, Send, X, AlertTriangle, UserCheck } from 'lucide-react'
 import { useQuality } from '../context/QualityContext'
 import moment from 'moment'
 
@@ -8,6 +8,16 @@ const severities = ['轻微', '一般', '严重', '致命']
 const defectTypes = ['外观', '尺寸', '性能', '材质', '包装', '其他']
 const foundAts = ['来料检验', '过程检验', '成品检验', '客户投诉', '内部审核']
 const dispositions = ['让步接收', '返工', '返修', '报废', '退货', '待处理']
+
+const QUALITY_MANAGERS = ['张质量', '李经理', '王质控', 'QualityManager']
+
+const approvalStatusText = (s) => {
+  if (s === '待提交') return '待提交处理方案'
+  if (s === '待审批') return '等待质量经理审批'
+  if (s === '已批准') return '已批准'
+  if (s === '已驳回') return '已驳回'
+  return '无需审批'
+}
 
 export default function NCRDetail() {
   const navigate = useNavigate()
@@ -25,6 +35,7 @@ export default function NCRDetail() {
     responsibleDept: ''
   })
   const [operator, setOperator] = useState('')
+  const [role, setRole] = useState('user')
   const [approveRemark, setApproveRemark] = useState('')
   const [rejectReason, setRejectReason] = useState('')
   const [showRejectModal, setShowRejectModal] = useState(false)
@@ -67,13 +78,22 @@ export default function NCRDetail() {
     if (s === '已批准') return 'bg-green-100 text-green-700 border-green-200'
     if (s === '待审批') return 'bg-yellow-100 text-yellow-700 border-yellow-200'
     if (s === '已驳回') return 'bg-red-100 text-red-700 border-red-200'
+    if (s === '待提交') return 'bg-purple-100 text-purple-700 border-purple-200'
     return 'bg-gray-100 text-gray-600 border-gray-200'
   }
 
   const showMessage = (type, text) => {
     setMessage({ type, text })
-    setTimeout(() => setMessage(null), 3000)
+    setTimeout(() => setMessage(null), 4000)
   }
+
+  const isHighSeverity = ncr && (ncr.severity === '严重' || ncr.severity === '致命')
+  const isQualityManager = role === 'quality_manager'
+  const canSubmitApproval = ncr && isHighSeverity && (ncr.approvalStatus === '待提交' || ncr.approvalStatus === '已驳回') && ncr.status !== '已关闭'
+  const canApprove = ncr && isHighSeverity && ncr.approvalStatus === '待审批' && ncr.status !== '已关闭' && isQualityManager
+  const canClose = ncr && ncr.status !== '已关闭' && form.disposition !== '待处理' &&
+    (!isHighSeverity || ncr.approvalStatus === '已批准')
+  const canEditForm = ncr && ncr.status !== '已关闭' && ncr.approvalStatus !== '待审批' && ncr.approvalStatus !== '已批准'
 
   const handleSubmitApproval = async () => {
     if (!operator.trim()) {
@@ -82,6 +102,10 @@ export default function NCRDetail() {
     }
     if (!form.disposition || form.disposition === '待处理') {
       showMessage('error', '请选择处理方案')
+      return
+    }
+    if (!form.rootCause || !form.rootCause.trim()) {
+      showMessage('error', '请填写原因分析')
       return
     }
     const res = await submitApproval(id, {
@@ -93,7 +117,7 @@ export default function NCRDetail() {
     })
     if (res.success) {
       setNcr(res.data)
-      showMessage('success', '已提交审批，等待质量经理审核')
+      showMessage('success', '处理方案已提交，等待质量经理审批')
     } else {
       showMessage('error', res.message || '提交失败')
     }
@@ -102,6 +126,10 @@ export default function NCRDetail() {
   const handleApprove = async () => {
     if (!operator.trim()) {
       showMessage('error', '请填写审批人姓名')
+      return
+    }
+    if (!QUALITY_MANAGERS.includes(operator.trim())) {
+      showMessage('error', `「${operator.trim()}」不是质量经理，无权审批。可用：${QUALITY_MANAGERS.join('、')}`)
       return
     }
     const res = await approveNCR(id, {
@@ -121,6 +149,10 @@ export default function NCRDetail() {
       showMessage('error', '请填写审批人姓名')
       return
     }
+    if (!QUALITY_MANAGERS.includes(operator.trim())) {
+      showMessage('error', `「${operator.trim()}」不是质量经理，无权审批。可用：${QUALITY_MANAGERS.join('、')}`)
+      return
+    }
     if (!rejectReason.trim()) {
       showMessage('error', '请填写驳回原因')
       return
@@ -133,7 +165,7 @@ export default function NCRDetail() {
       setNcr(res.data)
       setShowRejectModal(false)
       setRejectReason('')
-      showMessage('success', '已驳回')
+      showMessage('success', '已驳回，NCR退回待处理状态')
     } else {
       showMessage('error', res.message || '驳回失败')
     }
@@ -148,12 +180,6 @@ export default function NCRDetail() {
       showMessage('error', res.message || '关闭失败')
     }
   }
-
-  const isHighSeverity = ncr && (ncr.severity === '严重' || ncr.severity === '致命')
-  const canSubmitApproval = ncr && isHighSeverity && (ncr.approvalStatus === '待审批' || ncr.approvalStatus === '已驳回') && ncr.status !== '已关闭'
-  const canApprove = ncr && isHighSeverity && ncr.approvalStatus === '待审批' && ncr.status !== '已关闭'
-  const canClose = ncr && ncr.status !== '已关闭' && form.disposition !== '待处理' &&
-    (!isHighSeverity || ncr.approvalStatus === '已批准')
 
   if (loading) {
     return <div className="text-center py-12 text-gray-400">加载中...</div>
@@ -175,11 +201,13 @@ export default function NCRDetail() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold">NCR详情 - {ncr.ncrNo}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className={`text-sm px-3 py-1 rounded-full border ${severityStyle(ncr.severity)}`}>{ncr.severity}</span>
           <span className={`text-sm px-3 py-1 rounded-full ${statusStyle(ncr.status)}`}>{ncr.status}</span>
           {isHighSeverity && (
-            <span className={`text-sm px-3 py-1 rounded-full border ${approvalStyle(ncr.approvalStatus)}`}>审批: {ncr.approvalStatus}</span>
+            <span className={`text-sm px-3 py-1 rounded-full border ${approvalStyle(ncr.approvalStatus)}`}>
+              {approvalStatusText(ncr.approvalStatus)}
+            </span>
           )}
         </div>
       </div>
@@ -190,11 +218,46 @@ export default function NCRDetail() {
         </div>
       )}
 
+      {ncr.status !== '已关闭' && (
+        <div className="card py-3 px-4 bg-blue-50 border-blue-200">
+          <div className="flex items-center gap-3">
+            <UserCheck size={20} className="text-blue-600 flex-shrink-0" />
+            <div className="flex items-center gap-4 flex-wrap">
+              <span className="text-sm text-blue-700 font-medium">当前操作角色：</span>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setRole('user')}
+                  className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${role === 'user' ? 'bg-blue-600 text-white' : 'bg-white text-blue-700 border border-blue-300 hover:bg-blue-100'}`}
+                >
+                  普通用户
+                </button>
+                <button
+                  onClick={() => setRole('quality_manager')}
+                  className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${role === 'quality_manager' ? 'bg-blue-600 text-white' : 'bg-white text-blue-700 border border-blue-300 hover:bg-blue-100'}`}
+                >
+                  质量经理
+                </button>
+              </div>
+              {isQualityManager && (
+                <span className="text-xs text-blue-600 bg-blue-100 px-2 py-1 rounded">
+                  可用姓名：{QUALITY_MANAGERS.join('、')}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {isHighSeverity && ncr.status !== '已关闭' && (
         <div className="card py-3 px-4 bg-orange-50 border-orange-200 flex items-start gap-3">
           <AlertTriangle size={20} className="text-orange-600 flex-shrink-0 mt-0.5" />
           <div className="text-sm text-orange-700">
-            此NCR为<span className="font-semibold">{ncr.severity}</span>级别，须提交处理方案并经质量经理审批通过后方可关闭。
+            此NCR为<span className="font-semibold">{ncr.severity}</span>级别，须按以下流程处理：
+            <ol className="list-decimal ml-5 mt-1 space-y-0.5">
+              <li>填写处理方案（处理方案、原因分析、责任部门等）</li>
+              <li>提交审批，等待质量经理审核</li>
+              <li>质量经理审批通过后方可关闭；如被驳回需修改后重新提交</li>
+            </ol>
           </div>
         </div>
       )}
@@ -226,12 +289,6 @@ export default function NCRDetail() {
           <div className="text-gray-500 text-sm mb-1">问题描述：</div>
           <div className="text-sm text-gray-800 p-3 bg-gray-50 rounded-lg">{ncr.problemDescription}</div>
         </div>
-        {ncr.rootCause && (
-          <div>
-            <div className="text-gray-500 text-sm mb-1">原因分析：</div>
-            <div className="text-sm text-gray-800 p-3 bg-gray-50 rounded-lg">{ncr.rootCause}</div>
-          </div>
-        )}
       </div>
 
       {ncr.status !== '已关闭' && (
@@ -239,12 +296,12 @@ export default function NCRDetail() {
           <h3 className="text-sm font-semibold text-gray-700">处理方案</h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="form-label">处理方案 *</label>
+              <label className="form-label">处理方案 {isHighSeverity && '*'}</label>
               <select
                 className="form-input"
                 value={form.disposition}
                 onChange={e => setForm({ ...form, disposition: e.target.value })}
-                disabled={ncr.approvalStatus === '待审批'}
+                disabled={!canEditForm}
               >
                 {dispositions.map(d => <option key={d}>{d}</option>)}
               </select>
@@ -255,18 +312,20 @@ export default function NCRDetail() {
                 className="form-input"
                 value={form.responsibleDept}
                 onChange={e => setForm({ ...form, responsibleDept: e.target.value })}
-                disabled={ncr.approvalStatus === '待审批'}
+                disabled={!canEditForm}
+                placeholder="请填写责任部门"
               />
             </div>
           </div>
           <div>
-            <label className="form-label">原因分析</label>
+            <label className="form-label">原因分析 {isHighSeverity && '*'}</label>
             <textarea
               rows={2}
               className="form-input"
               value={form.rootCause}
               onChange={e => setForm({ ...form, rootCause: e.target.value })}
-              disabled={ncr.approvalStatus === '待审批'}
+              disabled={!canEditForm}
+              placeholder="请详细分析问题产生的根本原因"
             />
           </div>
           <div>
@@ -276,7 +335,8 @@ export default function NCRDetail() {
               className="form-input"
               value={form.dispositionReason}
               onChange={e => setForm({ ...form, dispositionReason: e.target.value })}
-              disabled={ncr.approvalStatus === '待审批'}
+              disabled={!canEditForm}
+              placeholder="请说明处理方案的具体内容"
             />
           </div>
 
@@ -286,7 +346,7 @@ export default function NCRDetail() {
                 <label className="form-label">操作人姓名 *</label>
                 <input
                   className="form-input max-w-xs"
-                  placeholder="请输入您的姓名"
+                  placeholder={canApprove ? '请输入质量经理姓名' : '请输入您的姓名'}
                   value={operator}
                   onChange={e => setOperator(e.target.value)}
                 />
@@ -295,15 +355,27 @@ export default function NCRDetail() {
               {canSubmitApproval && (
                 <div className="flex justify-end">
                   <button onClick={handleSubmitApproval} className="btn-primary">
-                    <Send size={18} />提交审批
+                    <Send size={18} />提交处理方案审批
                   </button>
+                </div>
+              )}
+
+              {ncr.approvalStatus === '待审批' && !isQualityManager && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-sm text-yellow-700">
+                  处理方案已提交，正在等待质量经理审批。请切换到「质量经理」角色进行审批操作。
                 </div>
               )}
 
               {canApprove && (
                 <div className="border-t pt-4 space-y-4">
                   <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-sm text-yellow-700">
-                    请质量经理审核处理方案，可选择通过或驳回。
+                    请质量经理审核以下处理方案，确认无误后可通过，或填写原因驳回。
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 text-sm bg-gray-50 p-3 rounded-lg">
+                    <div><span className="text-gray-500">处理方案：</span><span className="font-medium">{form.disposition}</span></div>
+                    <div><span className="text-gray-500">责任部门：</span>{form.responsibleDept || '-'}</div>
+                    <div className="col-span-2"><span className="text-gray-500">原因分析：</span>{form.rootCause || '-'}</div>
+                    {form.dispositionReason && <div className="col-span-2"><span className="text-gray-500">方案说明：</span>{form.dispositionReason}</div>}
                   </div>
                   <div>
                     <label className="form-label">审批意见（可选）</label>
@@ -330,6 +402,9 @@ export default function NCRDetail() {
                 <div className="border-t pt-4">
                   <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-700">
                     处理方案已由 <span className="font-semibold">{ncr.approvedBy}</span> 于 {moment(ncr.approvedAt).format('YYYY-MM-DD HH:mm')} 审批通过，可执行关闭。
+                    {ncr.approvalHistory?.find(h => h.action === '审批通过')?.remark && (
+                      <div className="mt-1">审批意见：{ncr.approvalHistory.find(h => h.action === '审批通过').remark}</div>
+                    )}
                   </div>
                 </div>
               )}
@@ -346,9 +421,23 @@ export default function NCRDetail() {
 
           {!canClose && isHighSeverity && ncr.status !== '已关闭' && ncr.approvalStatus !== '已批准' && (
             <div className="text-sm text-gray-500 text-right">
-              {ncr.approvalStatus === '待审批' ? '等待审批中，审批通过后方可关闭' : '请先提交处理方案审批'}
+              {ncr.approvalStatus === '待审批' ? '等待质量经理审批中，审批通过后方可关闭' :
+                ncr.approvalStatus === '已驳回' ? '方案已被驳回，请修改后重新提交审批' :
+                '请先填写处理方案并提交审批'}
             </div>
           )}
+        </div>
+      )}
+
+      {ncr.status === '已关闭' && (
+        <div className="card space-y-4">
+          <h3 className="text-sm font-semibold text-gray-700">处理方案</h3>
+          <div className="grid grid-cols-2 gap-4 text-sm">
+            <div><span className="text-gray-500">处理方案：</span><span className="font-medium">{ncr.disposition}</span></div>
+            <div><span className="text-gray-500">责任部门：</span>{ncr.responsibleDept || '-'}</div>
+            {ncr.rootCause && <div className="col-span-2"><span className="text-gray-500">原因分析：</span>{ncr.rootCause}</div>}
+            {ncr.dispositionReason && <div className="col-span-2"><span className="text-gray-500">方案说明：</span>{ncr.dispositionReason}</div>}
+          </div>
         </div>
       )}
 
@@ -382,7 +471,7 @@ export default function NCRDetail() {
               <h3 className="text-lg font-semibold">审批驳回</h3>
               <button onClick={() => setShowRejectModal(false)} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
             </div>
-            <div className="text-sm text-gray-600">请填写驳回原因，以便提出人修改处理方案。</div>
+            <div className="text-sm text-gray-600">请填写驳回原因，以便申请人修改处理方案后重新提交。</div>
             <div>
               <label className="form-label">驳回原因 *</label>
               <textarea

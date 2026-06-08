@@ -25,7 +25,7 @@ const ncrSchema = new mongoose.Schema({
   reportedAt: { type: Date, default: Date.now },
   closedAt: { type: Date },
   status: { type: String, enum: ['待处理', '处理中', '已关闭'], default: '待处理' },
-  approvalStatus: { type: String, enum: ['无需审批', '待审批', '已批准', '已驳回'], default: '无需审批' },
+  approvalStatus: { type: String, enum: ['无需审批', '待提交', '待审批', '已批准', '已驳回'], default: '无需审批' },
   approvalHistory: [approvalHistorySchema],
   submittedBy: { type: String },
   submittedAt: { type: Date },
@@ -37,10 +37,10 @@ const ncrSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 ncrSchema.pre('save', function (next) {
-  if (this.isModified('severity')) {
+  if (this.isNew || this.isModified('severity')) {
     if (this.severity === '严重' || this.severity === '致命') {
       if (this.approvalStatus === '无需审批') {
-        this.approvalStatus = '待审批';
+        this.approvalStatus = '待提交';
       }
     } else {
       this.approvalStatus = '无需审批';

@@ -6,7 +6,15 @@ import moment from 'moment'
 
 const severities = ['轻微', '一般', '严重', '致命']
 const defectTypes = ['外观', '尺寸', '性能', '材质', '包装', '其他']
-const approvalStatuses = ['无需审批', '待审批', '已批准', '已驳回']
+const approvalStatuses = ['无需审批', '待提交', '待审批', '已批准', '已驳回']
+
+const approvalStatusText = (s) => {
+  if (s === '待提交') return '待提交方案'
+  if (s === '待审批') return '待审批'
+  if (s === '已批准') return '已批准'
+  if (s === '已驳回') return '已驳回'
+  return '无需审批'
+}
 
 export default function NCRList() {
   const navigate = useNavigate()
@@ -42,6 +50,7 @@ export default function NCRList() {
     if (s === '已批准') return 'bg-green-100 text-green-700 border-green-200'
     if (s === '待审批') return 'bg-yellow-100 text-yellow-700 border-yellow-200'
     if (s === '已驳回') return 'bg-red-100 text-red-700 border-red-200'
+    if (s === '待提交') return 'bg-purple-100 text-purple-700 border-purple-200'
     return 'bg-gray-100 text-gray-600 border-gray-200'
   }
 
@@ -85,8 +94,8 @@ export default function NCRList() {
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{ncr.defectType}</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${statusStyle(ncr.status)}`}>{ncr.status}</span>
                   {(ncr.severity === '严重' || ncr.severity === '致命') && (
-                    <span className={`text-xs px-2 py-0.5 rounded-full border ${approvalStyle(ncr.approvalStatus)}`}>
-                      审批: {ncr.approvalStatus}
+                    <span className={`text-xs px-2 py-0.5 rounded-full border ${approvalStyle(ncr.approvalStatus)}>
+                      审批: {approvalStatusText(ncr.approvalStatus)}
                     </span>
                   )}
                 </div>

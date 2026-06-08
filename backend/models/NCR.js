@@ -1,5 +1,12 @@
 const mongoose = require('mongoose');
 
+const approvalHistorySchema = new mongoose.Schema({
+  action: { type: String, enum: ['提交审批', '审批通过', '审批驳回'], required: true },
+  operator: { type: String, required: true },
+  operatedAt: { type: Date, default: Date.now },
+  remark: { type: String }
+});
+
 const ncrSchema = new mongoose.Schema({
   ncrNo: { type: String, required: true, unique: true },
   inspectionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Inspection', required: true },
@@ -17,7 +24,29 @@ const ncrSchema = new mongoose.Schema({
   reportedBy: { type: String, required: true },
   reportedAt: { type: Date, default: Date.now },
   closedAt: { type: Date },
-  status: { type: String, enum: ['待处理', '处理中', '已关闭'], default: '待处理' }
+  status: { type: String, enum: ['待处理', '处理中', '已关闭'], default: '待处理' },
+  approvalStatus: { type: String, enum: ['无需审批', '待审批', '已批准', '已驳回'], default: '无需审批' },
+  approvalHistory: [approvalHistorySchema],
+  submittedBy: { type: String },
+  submittedAt: { type: Date },
+  approvedBy: { type: String },
+  approvedAt: { type: Date },
+  rejectedBy: { type: String },
+  rejectedAt: { type: Date },
+  rejectReason: { type: String }
 }, { timestamps: true });
+
+ncrSchema.pre('save', function (next) {
+  if (this.isModified('severity')) {
+    if (this.severity === '严重' || this.severity === '致命') {
+      if (this.approvalStatus === '无需审批') {
+        this.approvalStatus = '待审批';
+      }
+    } else {
+      this.approvalStatus = '无需审批';
+    }
+  }
+  next();
+});
 
 module.exports = mongoose.model('NCR', ncrSchema);

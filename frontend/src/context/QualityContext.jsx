@@ -33,6 +33,71 @@ export const QualityProvider = ({ children }) => {
     finally { setLoading(false) }
   }, [])
 
+  const fetchNCR = useCallback(async (id) => {
+    try {
+      const res = await axios.get(`${API_BASE}/ncr/${id}`)
+      return res.data
+    } catch (err) {
+      console.error(err)
+      return { success: false, message: err.response?.data?.message || err.message }
+    }
+  }, [])
+
+  const updateNCR = useCallback(async (id, data) => {
+    try {
+      const res = await axios.put(`${API_BASE}/ncr/${id}`, data)
+      await fetchNCRs()
+      return res.data
+    } catch (err) {
+      console.error(err)
+      return { success: false, message: err.response?.data?.message || err.message }
+    }
+  }, [fetchNCRs])
+
+  const submitApproval = useCallback(async (id, data) => {
+    try {
+      const res = await axios.post(`${API_BASE}/ncr/${id}/submit-approval`, data)
+      await fetchNCRs()
+      return res.data
+    } catch (err) {
+      console.error(err)
+      return { success: false, message: err.response?.data?.message || err.message }
+    }
+  }, [fetchNCRs])
+
+  const approveNCR = useCallback(async (id, data) => {
+    try {
+      const res = await axios.post(`${API_BASE}/ncr/${id}/approve`, data)
+      await fetchNCRs()
+      return res.data
+    } catch (err) {
+      console.error(err)
+      return { success: false, message: err.response?.data?.message || err.message }
+    }
+  }, [fetchNCRs])
+
+  const rejectNCR = useCallback(async (id, data) => {
+    try {
+      const res = await axios.post(`${API_BASE}/ncr/${id}/reject`, data)
+      await fetchNCRs()
+      return res.data
+    } catch (err) {
+      console.error(err)
+      return { success: false, message: err.response?.data?.message || err.message }
+    }
+  }, [fetchNCRs])
+
+  const closeNCR = useCallback(async (id, data = {}) => {
+    try {
+      const res = await axios.post(`${API_BASE}/ncr/${id}/close`, data)
+      await fetchNCRs()
+      return res.data
+    } catch (err) {
+      console.error(err)
+      return { success: false, message: err.response?.data?.message || err.message }
+    }
+  }, [fetchNCRs])
+
   const fetchCAPAs = useCallback(async (filters = {}) => {
     setLoading(true)
     try {
@@ -79,7 +144,9 @@ export const QualityProvider = ({ children }) => {
   return (
     <QualityContext.Provider value={{
       inspections, ncrs, capas, stats, loading,
-      fetchInspections, fetchNCRs, fetchCAPAs, fetchStats,
+      fetchInspections, fetchNCRs, fetchNCR, updateNCR,
+      submitApproval, approveNCR, rejectNCR, closeNCR,
+      fetchCAPAs, fetchStats,
       createInspection, createNCR, createCAPA
     }}>
       {children}

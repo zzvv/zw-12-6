@@ -6,6 +6,7 @@ import InspectionList from './pages/InspectionList'
 import InspectionForm from './pages/InspectionForm'
 import NCRList from './pages/NCRList'
 import NCRForm from './pages/NCRForm'
+import NCRDetail from './pages/NCRDetail'
 import CAPAList from './pages/CAPAList'
 import CAPAForm from './pages/CAPAForm'
 import QualityReport from './pages/QualityReport'
@@ -20,6 +21,7 @@ function App() {
           <Route path="inspections/new" element={<InspectionForm />} />
           <Route path="ncr" element={<NCRList />} />
           <Route path="ncr/new" element={<NCRForm />} />
+          <Route path="ncr/:id" element={<NCRDetail />} />
           <Route path="capa" element={<CAPAList />} />
           <Route path="capa/new" element={<CAPAForm />} />
           <Route path="reports" element={<QualityReport />} />
